@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My applications - JobPortal</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav id="nav"></nav>
+  <main>
+    <h1>My applications</h1>
+    <div id="message" class="message"></div>
+    <div id="list"></div>
+  </main>
+  <script src="js/api.js"></script>
+  <script>
+    function applicationCard(a) {
+      const status = String(a.status);
+      return `
+        <div class="card">
+          <h3>${escapeHtml(a.jobTitle)}</h3>
+          <div class="meta">${escapeHtml(a.companyName)} · Applied ${escapeHtml(new Date(a.appliedAt).toLocaleDateString())}</div>
+          <span class="badge ${escapeHtml(status.toLowerCase())}">${escapeHtml(status)}</span>
+          ${a.coverLetter ? "<p>" + escapeHtml(a.coverLetter) + "</p>" : ""}
+        </div>`;
+    }
+
+    async function load() {
+      const message = document.getElementById("message");
+      try {
+        const apps = await apiFetch("/applications/mine");
+        document.getElementById("list").innerHTML = apps.length
+          ? apps.map(applicationCard).join("")
+          : '<p class="meta">You have not applied to any job yet. <a href="index.html">Browse jobs</a></p>';
+      } catch (err) {
+        message.textContent = err.message;
+      }
+    }
+
+    if (requireRole("JOB_SEEKER")) {
+      renderNav();
+      load();
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Login - JobPortal</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav id="nav"></nav>
+  <main>
+    <form id="loginForm" class="form">
+      <h2>Login</h2>
+      <input id="email" type="email" placeholder="Email" required>
+      <input id="password" type="password" placeholder="Password" required>
+      <button type="submit">Login</button>
+      <div id="message" class="message"></div>
+      <a href="register.html">No account? Register</a>
+    </form>
+  </main>
+  <script src="js/api.js"></script>
+  <script>
+    renderNav();
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const message = document.getElementById("message");
+      message.textContent = "";
+      try {
+        const data = await apiFetch("/auth/login", {
+          method: "POST",
+          body: JSON.stringify({
+            email: document.getElementById("email").value.trim(),
+            password: document.getElementById("password").value
+          })
+        });
+        Auth.save(data);
+        const home = { JOB_SEEKER: "index.html", EMPLOYER: "my-jobs.html", ADMIN: "admin.html" };        window.location.href = home[data.role] || "index.html";
+      } catch (err) {
+        message.textContent = err.message;
+      }
+    });
+  </script>
+</body>
+</html>

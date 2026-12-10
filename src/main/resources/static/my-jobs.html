@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My jobs - JobPortal</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav id="nav"></nav>
+  <main>
+    <h1>My jobs</h1>
+
+    <form id="jobForm" class="form wide">
+      <h2 id="formTitle">Post a new job</h2>
+      <label for="title">Title *</label>
+      <input id="title" required maxlength="255">
+      <label for="description">Description *</label>
+      <textarea id="description" rows="5" required maxlength="4000"></textarea>
+      <label for="location">Location</label>
+      <input id="location" maxlength="255">
+      <label for="jobType">Job type *</label>
+      <select id="jobType">
+        <option>FULL_TIME</option>
+        <option>PART_TIME</option>
+        <option>INTERNSHIP</option>
+        <option>CONTRACT</option>
+      </select>
+      <label for="salary">Salary (optional)</label>
+      <input id="salary" type="number" min="0" step="1">
+      <div class="row">
+        <button id="submitBtn" type="submit">Post job</button>
+        <button id="cancelBtn" type="button" class="secondary" hidden>Cancel edit</button>
+      </div>
+      <div id="formMessage" class="message"></div>
+    </form>
+
+    <h2 style="margin-top: 24px;">Your postings</h2>
+    <div id="message" class="message"></div>
+    <div id="list"></div>
+  </main>
+  <script src="js/api.js"></script>
+  <script>
+    let jobs = [];
+    let editingId = null;
+
+    function setFormMessage(text, ok) {
+      const el = document.getElementById("formMessage");
+      el.className = "message" + (ok ? " ok" : "");
+      el.textContent = text;
+    }
+
+    function resetForm() {
+      editingId = null;
+      document.getElementById("jobForm").reset();
+      document.getElementById("formTitle").textContent = "Post a new job";
+      document.getElementById("submitBtn").textContent = "Post job";
+      document.getElementById("cancelBtn").hidden = true;
+    }
+
+    function jobActions(j) {
+      return `
+        <div class="row">
+          <a class="btn" href="applicants.html?jobId=${j.id}">Applicants</a>
+          <button class="secondary btn-edit" data-id="${j.id}">Edit</button>
+          <button class="danger btn-delete" data-id="${j.id}">Delete</button>
+        </div>`;
+    }
+
+    async function load() {
+      const message = document.getElementById("message");
+      message.textContent = "";
+      try {
+        jobs = await apiFetch("/jobs/mine");
+        document.getElementById("list").innerHTML = jobs.length
+          ? jobs.map((j) => jobCardHtml(j, jobActions(j))).join("")
+          : '<p class="meta">You have not posted any job yet.</p>';
+      } catch (err) {
+        message.textContent = err.message;
+      }
+    }
+
+    document.getElementById("jobForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const salaryText = document.getElementById("salary").value;
+      const body = JSON.stringify({
+        title: document.getElementById("title").value.trim(),
+        description: document.getElementById("description").value.trim(),
+        location: document.getElementById("location").value.trim(),
+        jobType: document.getElementById("jobType").value,
+        salary: salaryText === "" ? null : Number(salaryText)
+      });
+      const wasEditing = editingId !== null;
+      try {
+        await apiFetch(wasEditing ? "/jobs/" + editingId : "/jobs", {
+          method: wasEditing ? "PUT" : "POST",
+          body: body
+        });
+        resetForm();
+        setFormMessage(wasEditing ? "Job updated." : "Job posted.", true);
+        await load();
+      } catch (err) {
+        setFormMessage(err.message, false);
+      }
+    });
+
+    document.getElementById("cancelBtn").addEventListener("click", () => {
+      resetForm();
+      setFormMessage("", true);
+    });
+
+    // one listener for every Edit / Delete button (event delegation)
+    document.getElementById("list").addEventListener("click", async (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      const id = Number(btn.dataset.id);
+
+      if (btn.classList.contains("btn-edit")) {
+        const job = jobs.find((j) => j.id === id);
+        if (!job) return;
+        editingId = id;
+        document.getElementById("title").value = job.title;
+        document.getElementById("description").value = job.description;
+        document.getElementById("location").value = job.location ?? "";
+        document.getElementById("jobType").value = job.jobType;
+        document.getElementById("salary").value = job.salary ?? "";
+        document.getElementById("formTitle").textContent = "Edit job";
+        document.getElementById("submitBtn").textContent = "Update job";
+        document.getElementById("cancelBtn").hidden = false;
+        setFormMessage("", true);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else if (btn.classList.contains("btn-delete")) {
+        if (!confirm("Delete this job? Its applications and saved copies will be deleted too.")) return;
+        try {
+          await apiFetch("/jobs/" + id, { method: "DELETE" });
+          if (editingId === id) resetForm();
+          await load();
+        } catch (err) {
+          btn.closest(".card").querySelector(".card-message").textContent = err.message;
+        }
+      }
+    });
+
+    if (requireRole("EMPLOYER")) {
+      renderNav();
+      load();
+    }
+  </script>
+</body>
+</html>

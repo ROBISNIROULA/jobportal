@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Register - JobPortal</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav id="nav"></nav>
+  <main>
+    <form id="registerForm" class="form">
+      <h2>Create account</h2>
+      <input id="fullName" placeholder="Full name" required>
+      <input id="email" type="email" placeholder="Email" required>
+      <input id="password" type="password" placeholder="Password (min 6 characters)" required>
+      <select id="role">
+        <option value="JOB_SEEKER">I am looking for a job</option>
+        <option value="EMPLOYER">I am hiring</option>
+      </select>
+      <button type="submit">Register</button>
+      <div id="message" class="message"></div>
+      <a href="login.html">Already have an account? Login</a>
+    </form>
+  </main>
+  <script src="js/api.js"></script>
+  <script>
+    renderNav();
+    document.getElementById("registerForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const message = document.getElementById("message");
+      message.textContent = "";
+      try {
+        await apiFetch("/auth/register", {
+          method: "POST",
+          body: JSON.stringify({
+            fullName: document.getElementById("fullName").value.trim(),
+            email: document.getElementById("email").value.trim(),
+            password: document.getElementById("password").value,
+            role: document.getElementById("role").value
+          })
+        });
+        window.location.href = "login.html";
+      } catch (err) {
+        message.textContent = err.message;
+      }
+    });
+  </script>
+</body>
+</html>

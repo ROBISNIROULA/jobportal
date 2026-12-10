@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin - JobPortal</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav id="nav"></nav>
+  <main class="wide">
+    <h1>Admin dashboard</h1>
+    <div id="message" class="message"></div>
+
+    <div id="stats" class="stats"></div>
+
+    <div class="row">
+      <button class="tab-btn active" data-tab="users">Users</button>
+      <button class="tab-btn" data-tab="companies">Companies</button>
+      <button class="tab-btn" data-tab="jobs">Jobs</button>
+    </div>
+
+    <div id="tabContent" class="table-wrap"></div>
+  </main>
+  <script src="js/api.js"></script>
+  <script>
+    let currentTab = "users";
+
+    function setMessage(text, ok) {
+      const el = document.getElementById("message");
+      el.className = "message" + (ok ? " ok" : "");
+      el.textContent = text;
+    }
+
+    // ---------- stats ----------
+    function statCard(label, value) {
+      return `<div class="stat"><div class="stat-value">${escapeHtml(value)}</div><div class="stat-label">${escapeHtml(label)}</div></div>`;
+    }
+
+    async function loadStats() {
+      const s = await apiFetch("/admin/stats");
+      const by = s.applicationsByStatus || {};
+      document.getElementById("stats").innerHTML =
+        statCard("Users", s.totalUsers) +
+        statCard("Job seekers", s.jobSeekers) +
+        statCard("Employers", s.employers) +
+        statCard("Companies", s.companies) +
+        statCard("Jobs", s.jobs) +
+        statCard("Applications", s.applications) +
+        statCard("Applied", by.APPLIED ?? 0) +
+        statCard("Shortlisted", by.SHORTLISTED ?? 0) +
+        statCard("Rejected", by.REJECTED ?? 0);
+    }
+
+    // ---------- tabs ----------
+    function table(headers, rowsHtml) {
+      if (!rowsHtml) return '<p class="meta" style="padding: 12px;">Nothing to show.</p>';
+      return "<table><thead><tr>" + headers.map((h) => "<th>" + h + "</th>").join("") +
+             "</tr></thead><tbody>" + rowsHtml + "</tbody></table>";
+    }
+
+    async function renderUsers() {
+      const users = await apiFetch("/admin/users");
+      const rows = users.map((u) => {
+        const badge = u.enabled
+          ? '<span class="badge enabled">ENABLED</span>'
+          : '<span class="badge disabled">DISABLED</span>';
+        const action = u.role === "ADMIN"
+          ? '<span class="meta">-</span>'
+          : `<button class="${u.enabled ? "danger" : ""} btn-toggle" data-id="${Number(u.id)}" data-enabled="${u.enabled}" data-email="${escapeHtml(u.email)}">${u.enabled ? "Disable" : "Enable"}</button>`;
+        return `<tr>
+          <td>${Number(u.id)}</td>
+          <td>${escapeHtml(u.fullName)}</td>
+          <td>${escapeHtml(u.email)}</td>
+          <td>${escapeHtml(u.role)}</td>
+          <td>${badge}</td>
+          <td>${action}</td>
+        </tr>`;
+      }).join("");
+      return table(["ID", "Name", "Email", "Role", "Status", "Action"], rows);
+    }
+
+    async function renderCompanies() {
+      const companies = await apiFetch("/admin/companies");
+      const rows = companies.map((c) => `<tr>
+          <td>${Number(c.id)}</td>
+          <td>${escapeHtml(c.name)}</td>
+          <td>${escapeHtml(c.location || "-")}</td>
+          <td>${escapeHtml(c.ownerEmail)}</td>
+          <td><button class="danger btn-del-company" data-id="${Number(c.id)}" data-name="${escapeHtml(c.name)}">Delete</button></td>
+        </tr>`).join("");
+      return table(["ID", "Name", "Location", "Owner", "Action"], rows);
+    }
+
+    async function renderJobs() {
+      const jobs = await apiFetch("/admin/jobs");
+      const rows = jobs.map((j) => `<tr>
+          <td>${Number(j.id)}</td>
+          <td>${escapeHtml(j.title)}</td>
+          <td>${escapeHtml(j.companyName)}</td>
+          <td>${escapeHtml(j.location || "-")}</td>
+          <td>${escapeHtml(j.jobType)}</td>
+          <td>${escapeHtml(new Date(j.createdAt).toLocaleDateString())}</td>
+          <td><button class="danger btn-del-job" data-id="${Number(j.id)}" data-title="${escapeHtml(j.title)}">Delete</button></td>
+        </tr>`).join("");
+      return table(["ID", "Title", "Company", "Location", "Type", "Posted", "Action"], rows);
+    }
+
+    const renderers = { users: renderUsers, companies: renderCompanies, jobs: renderJobs };
+
+    async function showTab(name) {
+      currentTab = name;
+      document.querySelectorAll(".tab-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tab === name);
+      });
+      try {
+        document.getElementById("tabContent").innerHTML = await renderers[name]();
+      } catch (err) {
+        document.getElementById("tabContent").innerHTML = "";
+        setMessage(err.message, false);
+      }
+    }
+
+    async function refresh() {
+      await loadStats();
+      await showTab(currentTab);
+    }
+
+    // ---------- events (delegation) ----------
+    document.querySelector(".row").addEventListener("click", (e) => {
+      const btn = e.target.closest(".tab-btn");
+      if (btn) {
+        setMessage("", true);
+        showTab(btn.dataset.tab);
+      }
+    });
+
+    document.getElementById("tabContent").addEventListener("click", async (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      const id = Number(btn.dataset.id);
+      setMessage("", true);
+
+      try {
+        if (btn.classList.contains("btn-toggle")) {
+          const enable = btn.dataset.enabled !== "true"; // flip the current state
+          const verb = enable ? "enable" : "disable";
+          if (!confirm("Do you want to " + verb + " " + btn.dataset.email + "?")) return;
+          await apiFetch("/admin/users/" + id + "/enabled", {
+            method: "PATCH",
+            body: JSON.stringify({ enabled: enable })
+          });
+          setMessage("User " + (enable ? "enabled." : "disabled."), true);
+        } else if (btn.classList.contains("btn-del-company")) {
+          if (!confirm("Delete company \"" + btn.dataset.name + "\" with ALL its jobs, applications and saved copies? This cannot be undone.")) return;
+          await apiFetch("/admin/companies/" + id, { method: "DELETE" });
+          setMessage("Company deleted.", true);
+        } else if (btn.classList.contains("btn-del-job")) {
+          if (!confirm("Delete job \"" + btn.dataset.title + "\" with its applications and saved copies?")) return;
+          await apiFetch("/admin/jobs/" + id, { method: "DELETE" });
+          setMessage("Job deleted.", true);
+        } else {
+          return;
+        }
+        await refresh();
+      } catch (err) {
+        setMessage(err.message, false);
+      }
+    });
+
+    if (requireRole("ADMIN")) {
+      renderNav();
+      refresh().catch((err) => setMessage(err.message, false));
+    }
+  </script>
+</body>
+</html>

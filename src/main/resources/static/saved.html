@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Saved jobs - JobPortal</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav id="nav"></nav>
+  <main>
+    <h1>Saved jobs</h1>
+    <div id="message" class="message"></div>
+    <div id="list"></div>
+  </main>
+  <script src="js/api.js"></script>
+  <script>
+    function removeButton(j) {
+      return `<div class="row"><button class="secondary btn-remove" data-id="${j.id}">Remove</button></div>`;
+    }
+
+    async function load() {
+      const message = document.getElementById("message");
+      message.textContent = "";
+      try {
+        const jobs = await apiFetch("/saved-jobs");
+        document.getElementById("list").innerHTML = jobs.length
+          ? jobs.map((j) => jobCardHtml(j, removeButton(j))).join("")
+          : '<p class="meta">No saved jobs yet. <a href="index.html">Browse jobs</a></p>';
+      } catch (err) {
+        message.textContent = err.message;
+      }
+    }
+
+    document.getElementById("list").addEventListener("click", async (e) => {
+      const btn = e.target.closest(".btn-remove");
+      if (!btn) return;
+      try {
+        await apiFetch("/saved-jobs/" + Number(btn.dataset.id), { method: "DELETE" });
+        await load();
+      } catch (err) {
+        document.getElementById("message").textContent = err.message;
+      }
+    });
+
+    if (requireRole("JOB_SEEKER")) {
+      renderNav();
+      load();
+    }
+  </script>
+</body>
+</html>

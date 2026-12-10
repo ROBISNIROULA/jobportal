@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Company - JobPortal</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav id="nav"></nav>
+  <main>
+    <h1>Company profile</h1>
+    <form id="companyForm" class="form wide">
+      <label for="name">Company name *</label>
+      <input id="name" required maxlength="255">
+      <label for="description">Description</label>
+      <textarea id="description" rows="4" maxlength="2000"></textarea>
+      <label for="location">Location</label>
+      <input id="location" maxlength="255">
+      <label for="website">Website</label>
+      <input id="website" maxlength="255" placeholder="https://example.com">
+      <button id="saveBtn" type="submit">Create company</button>
+      <div id="message" class="message"></div>
+    </form>
+  </main>
+  <script src="js/api.js"></script>
+  <script>
+    let exists = false;
+
+    function setMessage(text, ok) {
+      const el = document.getElementById("message");
+      el.className = "message" + (ok ? " ok" : "");
+      el.textContent = text;
+    }
+
+    function fill(c) {
+      document.getElementById("name").value = c.name ?? "";
+      document.getElementById("description").value = c.description ?? "";
+      document.getElementById("location").value = c.location ?? "";
+      document.getElementById("website").value = c.website ?? "";
+      exists = true;
+      document.getElementById("saveBtn").textContent = "Update company";
+    }
+
+    async function init() {
+      renderNav();
+      try {
+        fill(await apiFetch("/companies/me"));
+      } catch (err) {
+        if (err.status === 404) {
+          setMessage("No company profile yet. Fill in the form to create one.", true);
+        } else {
+          setMessage(err.message, false);
+        }
+      }
+    }
+
+    document.getElementById("companyForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const body = JSON.stringify({
+        name: document.getElementById("name").value.trim(),
+        description: document.getElementById("description").value.trim(),
+        location: document.getElementById("location").value.trim(),
+        website: document.getElementById("website").value.trim()
+      });
+      try {
+        // same form, two endpoints: POST creates, PUT updates
+        const saved = await apiFetch(exists ? "/companies/me" : "/companies", {
+          method: exists ? "PUT" : "POST",
+          body: body
+        });
+        fill(saved);
+        setMessage("Company saved.", true);
+      } catch (err) {
+        setMessage(err.message, false);
+      }
+    });
+
+    if (requireRole("EMPLOYER")) {
+      init();
+    }
+  </script>
+</body>
+</html>

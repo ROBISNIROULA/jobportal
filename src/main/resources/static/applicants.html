@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Applicants - JobPortal</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav id="nav"></nav>
+  <main>
+    <p><a href="my-jobs.html">&larr; Back to my jobs</a></p>
+    <h1 id="heading">Applicants</h1>
+    <div id="message" class="message"></div>
+    <div id="list"></div>
+  </main>
+  <script src="js/api.js"></script>
+  <script>
+    // the job id comes from the URL: applicants.html?jobId=2
+    const jobId = Number(new URLSearchParams(window.location.search).get("jobId"));
+
+    function applicantCard(a) {
+      const status = String(a.status);
+      return `
+        <div class="card">
+          <h3>${escapeHtml(a.applicantName)}</h3>
+          <div class="meta">
+          <a href="mailto:${escapeHtml(a.applicantEmail)}">${escapeHtml(a.applicantEmail)}</a>
+          · ${a.applicantPhone ? escapeHtml(a.applicantPhone) : "No phone provided"}
+          · Applied ${escapeHtml(new Date(a.appliedAt).toLocaleDateString())}
+        </div>          <span class="badge ${escapeHtml(status.toLowerCase())}">${escapeHtml(status)}</span>
+          ${a.coverLetter ? "<p>" + escapeHtml(a.coverLetter) + "</p>" : '<p class="meta">No cover letter.</p>'}
+          <div class="row">
+            <button class="secondary btn-cv" data-id="${a.id}" data-name="${escapeHtml(a.applicantName)}">Download CV</button>
+            <button class="btn-status" data-id="${a.id}" data-status="SHORTLISTED">Shortlist</button>
+            <button class="danger btn-status" data-id="${a.id}" data-status="REJECTED">Reject</button>
+          </div>
+          <div class="card-message"></div>
+        </div>`;
+    }
+
+    async function load() {
+      const message = document.getElementById("message");
+      message.className = "message";
+      message.textContent = "";
+      try {
+        const job = await apiFetch("/jobs/" + jobId); // public endpoint, used only for the title
+        document.getElementById("heading").textContent = "Applicants for " + job.title;
+      } catch (err) { /* the applicants call below reports any real problem */ }
+
+      try {
+        const apps = await apiFetch("/jobs/" + jobId + "/applications");
+        document.getElementById("list").innerHTML = apps.length
+          ? apps.map(applicantCard).join("")
+          : '<p class="meta">No applications yet.</p>';
+      } catch (err) {
+        document.getElementById("list").innerHTML = "";
+        message.textContent = err.message;
+      }
+    }
+
+    document.getElementById("list").addEventListener("click", async (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      const id = Number(btn.dataset.id);
+      const cardMsg = btn.closest(".card").querySelector(".card-message");
+      cardMsg.className = "card-message error";
+      cardMsg.textContent = "";
+
+      try {
+        if (btn.classList.contains("btn-cv")) {
+          const safe = btn.dataset.name.replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-");
+          await apiDownload("/applications/" + id + "/cv", (safe || "applicant") + "-cv.pdf");
+        } else if (btn.classList.contains("btn-status")) {
+          const status = btn.dataset.status;
+          await apiFetch("/applications/" + id + "/status", {
+            method: "PATCH",
+            body: JSON.stringify({ status: status })
+          });
+          await load();
+          const message = document.getElementById("message");
+          message.className = "message ok";
+          message.textContent = "Status updated to " + status + ".";
+        }
+      } catch (err) {
+        cardMsg.textContent = err.message;
+      }
+    });
+
+    if (requireRole("EMPLOYER")) {
+      renderNav();
+      if (!Number.isInteger(jobId) || jobId <= 0) {
+        document.getElementById("message").textContent = "Invalid job link.";
+      } else {
+        load();
+      }
+    }
+  </script>
+</body>
+</html>

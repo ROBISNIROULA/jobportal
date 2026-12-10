@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My profile - JobPortal</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav id="nav"></nav>
+  <main>
+    <h1>My profile</h1>
+
+    <form id="profileForm" class="form wide">
+      <label for="phone">Phone(required to apply)</label>
+      <input id="phone" maxlength="20">
+      <label for="headline">Headline</label>
+      <input id="headline" maxlength="150" placeholder="e.g. Java developer">
+      <label for="summary">Summary</label>
+      <textarea id="summary" rows="4" maxlength="2000"></textarea>
+      <label for="skills">Skills (comma separated)</label>
+      <input id="skills" maxlength="1000" placeholder="Java, Spring Boot, MySQL">
+      <button type="submit">Save profile</button>
+      <div id="profileMessage" class="message"></div>
+    </form>
+
+    <div class="form wide" style="margin-top: 16px;">
+      <h2>CV (PDF, max 2MB)</h2>
+      <div id="cvStatus" class="meta">No CV uploaded yet.</div>
+      <input id="cvFile" type="file" accept=".pdf,application/pdf">
+      <div class="row">
+        <button id="uploadBtn" type="button">Upload CV</button>
+        <button id="downloadBtn" type="button" class="secondary" hidden>Download my CV</button>
+      </div>
+      <div id="cvMessage" class="message"></div>
+    </div>
+  </main>
+  <script src="js/api.js"></script>
+  <script>
+    let profile = null;
+
+    function setMessage(id, text, ok) {
+      const el = document.getElementById(id);
+      el.className = "message" + (ok ? " ok" : "");
+      el.textContent = text;
+    }
+
+    function showProfile(p) {
+      profile = p;
+      document.getElementById("phone").value = p.phone ?? "";
+      document.getElementById("headline").value = p.headline ?? "";
+      document.getElementById("summary").value = p.summary ?? "";
+      document.getElementById("skills").value = p.skills ?? "";
+      const status = document.getElementById("cvStatus");
+      const download = document.getElementById("downloadBtn");
+      if (p.hasCv) {
+        status.textContent = "Current CV: " + p.cvOriginalName;
+        download.hidden = false;
+      } else {
+        status.textContent = "No CV uploaded yet.";
+        download.hidden = true;
+      }
+    }
+
+    async function init() {
+      renderNav();
+      try {
+        showProfile(await apiFetch("/profile/me"));
+      } catch (err) {
+        if (err.status === 404) {
+          setMessage("profileMessage", "No profile yet. Fill in the form and save it first.", true);
+        } else {
+          setMessage("profileMessage", err.message, false);
+        }
+      }
+    }
+
+    document.getElementById("profileForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const saved = await apiFetch("/profile", {
+          method: "PUT",
+          body: JSON.stringify({
+            phone: document.getElementById("phone").value.trim(),
+            headline: document.getElementById("headline").value.trim(),
+            summary: document.getElementById("summary").value.trim(),
+            skills: document.getElementById("skills").value.trim()
+          })
+        });
+        showProfile(saved);
+        setMessage("profileMessage", "Profile saved.", true);
+      } catch (err) {
+        setMessage("profileMessage", err.message, false);
+      }
+    });
+
+    document.getElementById("uploadBtn").addEventListener("click", async () => {
+      const file = document.getElementById("cvFile").files[0];
+      if (!file) {
+        setMessage("cvMessage", "Choose a PDF file first.", false);
+        return;
+      }
+      if (file.size > 2 * 1024 * 1024) {
+        setMessage("cvMessage", "File is larger than 2MB.", false);
+        return;
+      }
+      const formData = new FormData();
+      formData.append("file", file); // the key must match @RequestParam("file") on the server
+      try {
+        const updated = await apiFetch("/profile/cv", { method: "POST", body: formData });
+        showProfile(updated);
+        document.getElementById("cvFile").value = "";
+        setMessage("cvMessage", "CV uploaded.", true);
+      } catch (err) {
+        setMessage("cvMessage", err.message, false);
+      }
+    });
+
+    document.getElementById("downloadBtn").addEventListener("click", async () => {
+      try {
+        await apiDownload("/profile/cv", (profile && profile.cvOriginalName) || "cv.pdf");
+      } catch (err) {
+        setMessage("cvMessage", err.message, false);
+      }
+    });
+
+    if (requireRole("JOB_SEEKER")) {
+      init();
+    }
+  </script>
+</body>
+</html>

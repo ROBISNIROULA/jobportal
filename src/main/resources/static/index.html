@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JobPortal</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav id="nav"></nav>
+  <main>
+    <h1>Find a job</h1>
+    <form id="searchForm" class="row">
+      <input id="keyword" placeholder="Keyword (title)">
+      <input id="location" placeholder="Location">
+      <select id="type">
+        <option value="">Any type</option>
+        <option>FULL_TIME</option>
+        <option>PART_TIME</option>
+        <option>INTERNSHIP</option>
+        <option>CONTRACT</option>
+      </select>
+      <button type="submit">Search</button>
+    </form>
+    <div id="message" class="message"></div>
+    <div id="jobs"></div>
+  </main>
+  <script src="js/api.js"></script>
+  <script>
+    renderNav();
+    const isSeeker = Auth.role() === "JOB_SEEKER";
+
+    function seekerActions(j) {
+      if (!isSeeker) return "";
+      return `
+        <div class="row">
+          <button class="btn-save" data-id="${j.id}">Save</button>
+          <button class="btn-apply-toggle" data-id="${j.id}">Apply</button>
+        </div>
+        <div class="apply-box" hidden>
+          <textarea class="cover" rows="3" maxlength="2000" placeholder="Cover letter (optional)"></textarea>
+          <button class="btn-apply-send" data-id="${j.id}">Send application</button>
+        </div>`;
+    }
+
+    async function loadJobs() {
+      const message = document.getElementById("message");
+      const container = document.getElementById("jobs");
+      message.textContent = "";
+
+      const params = new URLSearchParams();
+      const keyword = document.getElementById("keyword").value.trim();
+      const location = document.getElementById("location").value.trim();
+      const type = document.getElementById("type").value;
+      if (keyword) params.set("keyword", keyword);
+      if (location) params.set("location", location);
+      if (type) params.set("type", type);
+
+      try {
+        const query = params.toString();
+        const jobs = await apiFetch("/jobs" + (query ? "?" + query : ""));
+        container.innerHTML = jobs.length
+          ? jobs.map((j) => jobCardHtml(j, seekerActions(j))).join("")
+          : '<p class="meta">No jobs found.</p>';
+      } catch (err) {
+        message.textContent = err.message;
+      }
+    }
+
+    function showResult(el, text, ok) {
+      el.className = "card-message " + (ok ? "ok" : "error");
+      el.textContent = text;
+    }
+
+    // Event delegation: ONE listener on the container handles buttons of every card,
+    // including cards that did not exist when the page loaded.
+    document.getElementById("jobs").addEventListener("click", async (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      const card = btn.closest(".card");
+      const msg = card.querySelector(".card-message");
+      const jobId = Number(btn.dataset.id);
+      msg.textContent = "";
+
+      try {
+        if (btn.classList.contains("btn-save")) {
+          await apiFetch("/saved-jobs/" + jobId, { method: "POST" });
+          showResult(msg, "Saved.", true);
+        } else if (btn.classList.contains("btn-apply-toggle")) {
+          const box = card.querySelector(".apply-box");
+          box.hidden = !box.hidden;
+        } else if (btn.classList.contains("btn-apply-send")) {
+          const coverLetter = card.querySelector(".cover").value.trim();
+          await apiFetch("/applications", {
+            method: "POST",
+            body: JSON.stringify({ jobId: jobId, coverLetter: coverLetter })
+          });
+          card.querySelector(".apply-box").hidden = true;
+          showResult(msg, "Application sent.", true);
+        }
+      } catch (err) {
+        showResult(msg, err.message, false);
+      }
+    });
+
+    document.getElementById("searchForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      loadJobs();
+    });
+    loadJobs();
+  </script>
+</body>
+</html>
